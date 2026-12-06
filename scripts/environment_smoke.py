@@ -11,6 +11,8 @@ def main():
     if device.type == "cuda":
         print(f"GPU: {torch.cuda.get_device_name()}")
         print(f"Compute capability: {torch.cuda.get_device_capability()}")
+        print(f"FP32 matmul precision: {torch.backends.cuda.matmul.fp32_precision}")
+        print(f"FP32 conv precision: {torch.backends.cudnn.conv.fp32_precision}")
 
     # .item() forces a sync, so an unsupported-GPU PyTorch build fails here, not silently.
     x = torch.randn(256, 256, device=device)
