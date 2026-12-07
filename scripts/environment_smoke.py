@@ -14,7 +14,7 @@ def main():
         print(f"FP32 matmul precision: {torch.backends.cuda.matmul.fp32_precision}")
         print(f"FP32 conv precision: {torch.backends.cudnn.conv.fp32_precision}")
 
-    # .item() forces a sync, so an unsupported-GPU PyTorch build fails here, not silently.
+    # .item() forces a sync, so an unsupported-GPU build fails here, not silently.
     x = torch.randn(256, 256, device=device)
     checksum = (x @ x).sum().item()
     print(f"Matmul OK on {device}: checksum={checksum:.2f}")

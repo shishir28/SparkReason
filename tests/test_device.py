@@ -8,7 +8,7 @@ cuda_only = pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA
 
 @pytest.fixture(autouse=True)
 def restore_precision():
-    # get_device() mutates global backend flags; reset them so tests don't leak into each other.
+    # get_device() mutates global backend flags; reset them so tests don't leak.
     matmul = torch.backends.cuda.matmul.fp32_precision
     conv = torch.backends.cudnn.conv.fp32_precision
     yield
@@ -45,7 +45,7 @@ def test_leaves_precision_alone_when_disabled():
 
 @cuda_only
 def test_uses_legacy_tf32_flags_before_torch_2_11(monkeypatch):
-    # torch.compile in 2.9/2.10 only reads allow_tf32, so the old API must be used there.
+    # torch.compile in 2.9/2.10 only reads allow_tf32, so the old API is needed there.
     monkeypatch.setattr(torch, "__version__", "2.10.0+cu130")
     set_attrs = []
     real_setattr = type(torch.backends.cuda.matmul).__setattr__
