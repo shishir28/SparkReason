@@ -1,6 +1,10 @@
 import pytest
 
-from spark_reason.evaluation import extract_final_answer, get_last_boxed
+from spark_reason.evaluation import (
+    extract_final_answer,
+    get_last_boxed,
+    normalize_text,
+)
 
 
 @pytest.mark.parametrize(
@@ -89,3 +93,59 @@ def test_unbalanced_box_uses_fallback():
 @pytest.mark.parametrize("text", [None, ""])
 def test_missing_text_returns_empty_string(text):
     assert extract_final_answer(text) == ""
+
+
+# --- normalize_text ---
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        # Fractions: every way of writing 14/3 lands on the same form.
+        (r"\dfrac{14}{3}", "(14)/(3)"),  # real model output
+        (r"\tfrac{14}{3}", "(14)/(3)"),
+        (r"\frac 14 3", "(14)/(3)"),
+        (r"\text{\[\frac{14}{3}\]}", "(14)/(3)"),  # book example
+        (r"\(\frac{14}{3}\)", "(14)/(3)"),
+        ("$14/3$", "14/3"),
+        # Unicode superscripts keep their base (2³ is 8, not 23).
+        ("2³", "2**3"),
+        ("x²", "x**2"),
+        ("(a+b)²", "(a+b)**2"),
+        ("x⁻¹", "x**-1"),
+        ("x^²", "x**2"),
+        # LaTeX exponents and roots.
+        ("x^2", "x**2"),
+        (r"\sqrt{2}", "sqrt(2)"),
+        (r"\sqrt 2", "sqrt(2)"),
+        # Degrees and percentages are dropped.
+        (r"90^\circ", "90"),
+        (r"90^{\circ}", "90"),
+        ("90°", "90"),
+        (r"50\%", "50"),
+        # Number formatting.
+        ("1,000", "1000"),
+        ("1,234,567", "1234567"),
+        ("2 1/2", "2+1/2"),  # mixed number
+        # Clutter around the answer.
+        ("c. 3", "3"),  # multiple-choice label
+        ("B: 7", "7"),
+        ("<|im_end|>5", "5"),  # chat special token
+        (r"\left(3\right)", "(3)"),
+        (r"2 \cdot 3", "2 * 3"),
+        (r"2\,000", "2000"),
+        (r"\text{Yes}", "yes"),  # unwrap \text, lowercase
+    ],
+)
+def test_normalizes_to_canonical_form(text, expected):
+    assert normalize_text(text) == expected
+
+
+@pytest.mark.parametrize("text", [None, ""])
+def test_missing_text_normalizes_to_empty_string(text):
+    assert normalize_text(text) == ""
+
+
+def test_extract_then_normalize_real_model_answer():
+    answer = r"**Final Answer:** \[ \boxed{\dfrac{14}{3}} \]"
+    assert normalize_text(extract_final_answer(answer)) == "(14)/(3)"

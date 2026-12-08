@@ -3,7 +3,7 @@ import time
 import torch
 
 from spark_reason.device import get_device
-from spark_reason.evaluation import extract_final_answer
+from spark_reason.evaluation import extract_final_answer, normalize_text
 from spark_reason.generation import generate_stats, generate_text_stream_concat
 from spark_reason.model import load_model_and_tokenizer
 
@@ -33,7 +33,9 @@ def main():
 
     # display(Latex(model_answer)) renders only in Jupyter, not in a terminal
     print("Model answer:", model_answer)
-    print("Extracted answer:", extract_final_answer(model_answer))
+    extract_answer = extract_final_answer(model_answer)
+    print("Extracted answer:", extract_answer)
+    print("Normalized answer:", normalize_text(extract_answer))
 
     # Tensor must be on the model's device, else peak memory shows 0.00 GB.
     generate_stats(
