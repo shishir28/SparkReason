@@ -38,6 +38,30 @@ def generate_text_basic_stream_cache(
         out = model(next_token_id, cache=cache)[:, -1]
 
 
+def generate_text_stream_concat(
+    model, tokenizer, prompt, device, max_new_tokens, verbose=False
+):
+    input_token_ids_tensor = torch.tensor(
+        tokenizer.encode(prompt), device=device
+    ).unsqueeze(0)
+
+    all_output_token_ids = []
+    for token in generate_text_basic_stream_cache(
+        model=model,
+        token_ids=input_token_ids_tensor,
+        max_new_tokens=max_new_tokens,
+        eos_token_id=tokenizer.eos_token_id,
+    ):
+        token_id = token.squeeze(0)
+        all_output_token_ids.append(token_id.item())
+
+        if verbose:
+            decoded_id = tokenizer.decode(token_id.tolist())
+            print(decoded_id, end="", flush=True)
+
+    return tokenizer.decode(all_output_token_ids)
+
+
 def generate_stats(output_token_ids, tokenizer, start_time, end_time):
 
     elapsed_time = end_time - start_time

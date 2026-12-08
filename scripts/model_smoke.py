@@ -3,7 +3,7 @@ import time
 import torch
 
 from spark_reason.device import get_device
-from spark_reason.generation import generate_stats, generate_text_basic_stream_cache
+from spark_reason.generation import generate_stats, generate_text_stream_concat
 from spark_reason.model import load_model_and_tokenizer
 
 PROMPT = (
@@ -22,30 +22,24 @@ def main():
     model, tokenizer = load_model_and_tokenizer(
         WHICH_MODEL, device=device, use_compile=False
     )
-
-    input_token_ids_tensor = torch.tensor(
-        tokenizer.encode(PROMPT), device=device
-    ).unsqueeze(0)
-    all_output_token_ids = []
     start_time = time.time()
-    for token in generate_text_basic_stream_cache(
-        model=model,
-        token_ids=input_token_ids_tensor,
-        max_new_tokens=MAX_NEW_TOKENS,
-        eos_token_id=tokenizer.eos_token_id,
-    ):
-        token_id = token.squeeze(0)
-        decoded_id = tokenizer.decode(token_id.tolist())
-        all_output_token_ids.append(token_id)
-        print(decoded_id, end="", flush=True)
+
+    all_tokens = generate_text_stream_concat(
+        model, tokenizer, PROMPT, device, MAX_NEW_TOKENS, verbose=False
+    )
 
     end_time = time.time()
-    all_tokens = tokenizer.decode(all_output_token_ids)
 
-    generate_stats(torch.cat(all_output_token_ids), tokenizer, start_time, end_time)
-
-    # display(Latex(all_tokens))
+    # display(Latex(all_tokens)) works on Jupyter notebook, but not in VS Code terminal
     print(all_tokens)
+
+    # Tensor must be on the model's device, else peak memory shows 0.00 GB.
+    generate_stats(
+        torch.tensor([tokenizer.encode(all_tokens)], device=device),
+        tokenizer,
+        start_time,
+        end_time,
+    )
 
 
 if __name__ == "__main__":

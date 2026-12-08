@@ -6,6 +6,7 @@ from spark_reason.generation import (
     generate_stats,
     generate_text_basic_stream,
     generate_text_basic_stream_cache,
+    generate_text_stream_concat,
 )
 
 VOCAB = 10
@@ -147,6 +148,46 @@ def test_cached_matches_uncached_on_real_qwen3_architecture():
     uncached = generate(generate_text_basic_stream, model, prompt, 20)
     cached = generate(generate_text_basic_stream_cache, model, prompt, 20)
     assert cached == uncached
+
+
+# --- Prompt-to-string wrapper ---
+
+
+class DigitTokenizer:
+    """Stand-in tokenizer: one token per character, ids rendered as space-separated."""
+
+    eos_token_id = None
+
+    def encode(self, text):
+        return [7] * len(text)
+
+    def decode(self, ids):
+        # Real tokenizers want plain ints; tensors here would hide a missing .item().
+        assert all(type(i) is int for i in ids), ids
+        return " ".join(map(str, ids))
+
+
+def concat(prompt, max_new_tokens, verbose=False, eos_token_id=None):
+    tokenizer = DigitTokenizer()
+    tokenizer.eos_token_id = eos_token_id
+    return generate_text_stream_concat(
+        CountingModel(), tokenizer, prompt, "cpu", max_new_tokens, verbose
+    )
+
+
+def test_concat_returns_decoded_generation_without_prompt():
+    assert concat("ab", 4) == "2 3 4 5"
+
+
+def test_concat_stops_at_tokenizer_eos():
+    assert concat("ab", 10, eos_token_id=4) == "2 3"
+
+
+def test_concat_streams_tokens_only_when_verbose(capsys):
+    concat("ab", 3)
+    assert capsys.readouterr().out == ""
+    concat("ab", 3, verbose=True)
+    assert capsys.readouterr().out == "234"
 
 
 # --- Stats ---
