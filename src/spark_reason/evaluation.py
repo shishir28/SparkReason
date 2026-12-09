@@ -1,4 +1,11 @@
 import re
+from tokenize import TokenError
+
+import sympy
+from sympy import simplify
+from sympy.core.sympify import SympifyError
+from sympy.parsing import sympy_parser as spp
+from sympy.polys.polyerrors import PolynomialError
 
 RE_NUMBER = re.compile(
     r"-?(?:\d+/\d+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"
@@ -164,3 +171,83 @@ def normalize_text(text: str | None) -> str:
     text = re.sub(r"(?<=\d),(?=\d\d\d(\D|$))", "", text)
 
     return text.replace("{", "").replace("}", "").strip().lower()
+
+
+def sympy_parser(expr: str | None) -> sympy.Expr | None:
+    if expr is None or len(expr) > 2000:
+        return None
+
+    try:
+        parsed_expr = spp.parse_expr(
+            expr,
+            transformations=(
+                *spp.standard_transformations,  # standard transformations
+                spp.implicit_multiplication_application,
+            ),
+            evaluate=True,
+        )
+        return parsed_expr
+    except (
+        SympifyError,
+        SyntaxError,
+        TypeError,
+        AttributeError,
+        IndexError,
+        TokenError,
+        ValueError,
+        PolynomialError,
+    ):
+        return None
+
+
+def equality_check(expr_gtruth, expr_pred):
+    if expr_gtruth is None or expr_pred is None:
+        return False
+
+    if expr_gtruth == expr_pred:
+        return True
+
+    gtruth, pred = sympy_parser(expr_gtruth), sympy_parser(expr_pred)
+
+    if gtruth is None or pred is None:
+        return False
+
+    try:
+        return simplify(gtruth - pred) == 0
+    except (SympifyError, TypeError):
+        pass
+
+    return False
+
+
+def split_into_parts(text: str) -> list[str]:
+    if not text:
+        return []
+
+    result = [text]
+
+    if text:
+        if (
+            len(text) >= 2
+            and text[0] in "(["
+            and text[-1] in ")]"
+            and "," in text[1:-1]
+        ):
+            items = [p.strip() for p in text[1:-1].split(",")]
+            if all(items):
+                result = items
+    return result
+
+
+def grade_answer(pred_text: str, gt_text: str) -> bool:
+    result = False
+    if pred_text is not None and gt_text is not None:
+        pred_parts = split_into_parts(normalize_text(pred_text))
+        gt_parts = split_into_parts(normalize_text(gt_text))
+
+        if pred_parts and gt_parts and len(pred_parts) == len(gt_parts):
+            result = all(
+                equality_check(gt, pred) for gt, pred in zip(gt_parts, pred_parts)
+            )
+
+    return result
