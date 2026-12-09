@@ -7,6 +7,7 @@ from spark_reason.evaluation import (
     get_last_boxed,
     grade_answer,
     normalize_text,
+    render_prompt,
     split_into_parts,
     sympy_parser,
 )
@@ -358,3 +359,35 @@ def test_full_pipeline_on_real_model_output():
     model_output = r"**Final Answer:** \[ \boxed{\dfrac{14}{3}} \]"
     assert grade_answer(extract_final_answer(model_output), "14/3")
     assert not grade_answer(extract_final_answer(model_output), "15/3")
+
+
+# --- render_prompt ---
+
+BOOK_PROMPT = (
+    "You are a helpful math assistant.\n"
+    "Answer the question and write the final result on a new line as:\n"
+    "\\boxed{ANSWER}\n\n"
+    "Question:\nWhat is 1+1?\n\nAnswer:"
+)
+
+
+def test_matches_book_template_exactly():
+    # Pinned: small models are wording-sensitive, so drift breaks comparability
+    # with the book's accuracy numbers (listing 3.13).
+    assert render_prompt("What is 1+1?") == BOOK_PROMPT
+
+
+def test_ends_at_answer_with_no_trailing_whitespace():
+    assert render_prompt("x").endswith("\n\nAnswer:")
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        r"If $a+b=3$ and $ab=\tfrac{13}{6}$, what is $a^2+b^2$?",  # braces, backslashes
+        "Line one.\nLine two.",  # multi-line problems
+        "{prompt} {ANSWER}",  # format-like text must not be re-interpolated
+    ],
+)
+def test_inserts_problem_verbatim(problem):
+    assert f"Question:\n{problem}\n\nAnswer:" in render_prompt(problem)
