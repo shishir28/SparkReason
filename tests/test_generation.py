@@ -7,6 +7,7 @@ from spark_reason.generation import (
     generate_text_basic_stream,
     generate_text_basic_stream_cache,
     generate_text_stream_concat,
+    generate_text_stream_concat_flex,
 )
 
 VOCAB = 10
@@ -167,27 +168,108 @@ class DigitTokenizer:
         return " ".join(map(str, ids))
 
 
-def concat(prompt, max_new_tokens, verbose=False, eos_token_id=None):
+BOTH_CONCAT = pytest.mark.parametrize(
+    "concat_fn", [generate_text_stream_concat, generate_text_stream_concat_flex]
+)
+
+
+def concat(concat_fn, prompt, max_new_tokens, verbose=False, eos_token_id=None):
     tokenizer = DigitTokenizer()
     tokenizer.eos_token_id = eos_token_id
-    return generate_text_stream_concat(
-        CountingModel(), tokenizer, prompt, "cpu", max_new_tokens, verbose
+    return concat_fn(CountingModel(), tokenizer, prompt, "cpu", max_new_tokens, verbose)
+
+
+@BOTH_CONCAT
+def test_concat_returns_decoded_generation_without_prompt(concat_fn):
+    assert concat(concat_fn, "ab", 4) == "2 3 4 5"
+
+
+@BOTH_CONCAT
+def test_concat_stops_at_tokenizer_eos(concat_fn):
+    assert concat(concat_fn, "ab", 10, eos_token_id=4) == "2 3"
+
+
+@BOTH_CONCAT
+def test_concat_streams_tokens_only_when_verbose(concat_fn, capsys):
+    concat(concat_fn, "ab", 3)
+    assert capsys.readouterr().out == ""
+    concat(concat_fn, "ab", 3, verbose=True)
+    assert capsys.readouterr().out == "234"
+
+
+@BOTH_CONCAT
+def test_concat_zero_max_new_tokens_returns_empty_string(concat_fn, capsys):
+    assert concat(concat_fn, "ab", 0, verbose=True) == ""
+    assert capsys.readouterr().out == ""
+
+
+def test_concat_flex_defaults_to_cached_generator():
+    model = CountingModel()
+    out = generate_text_stream_concat_flex(
+        model, DigitTokenizer(), "abc", "cpu", max_new_tokens=3
+    )
+    assert out == "3 4 5"
+    assert isinstance(model.caches[0], KVCache)
+    assert model.seen_lengths[0] == 3
+    assert model.seen_lengths[1:] and all(n == 1 for n in model.seen_lengths[1:])
+
+
+def test_concat_flex_uses_custom_generate_func():
+    model = CountingModel()
+    out = generate_text_stream_concat_flex(
+        model,
+        DigitTokenizer(),
+        "abc",
+        "cpu",
+        max_new_tokens=3,
+        generate_func=generate_text_basic_stream,
+    )
+    assert out == "3 4 5"
+    assert all(c is None for c in model.caches)
+    assert model.seen_lengths == [3, 4, 5]
+
+
+def test_concat_flex_forwards_arguments_and_kwargs(capsys):
+    captured = {}
+
+    def fake_generator(**kwargs):
+        captured.update(kwargs)
+        for token_id in (1, 9):
+            yield torch.tensor([[token_id]])
+
+    model = CountingModel()
+    tokenizer = DigitTokenizer()
+    tokenizer.eos_token_id = 42
+
+    out = generate_text_stream_concat_flex(
+        model,
+        tokenizer,
+        "ab",
+        "cpu",
+        max_new_tokens=5,
+        verbose=True,
+        generate_func=fake_generator,
+        temperature=0.8,
+        top_p=0.9,
     )
 
-
-def test_concat_returns_decoded_generation_without_prompt():
-    assert concat("ab", 4) == "2 3 4 5"
-
-
-def test_concat_stops_at_tokenizer_eos():
-    assert concat("ab", 10, eos_token_id=4) == "2 3"
-
-
-def test_concat_streams_tokens_only_when_verbose(capsys):
-    concat("ab", 3)
-    assert capsys.readouterr().out == ""
-    concat("ab", 3, verbose=True)
-    assert capsys.readouterr().out == "234"
+    assert out == "1 9"
+    assert capsys.readouterr().out == "19"
+    assert set(captured) == {
+        "model",
+        "token_ids",
+        "max_new_tokens",
+        "eos_token_id",
+        "temperature",
+        "top_p",
+    }
+    assert captured["model"] is model
+    assert torch.equal(captured["token_ids"], torch.tensor([[7, 7]]))
+    assert captured["token_ids"].device == torch.device("cpu")
+    assert captured["max_new_tokens"] == 5
+    assert captured["eos_token_id"] == 42
+    assert captured["temperature"] == 0.8
+    assert captured["top_p"] == 0.9
 
 
 # --- Stats ---

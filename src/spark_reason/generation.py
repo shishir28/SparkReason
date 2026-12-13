@@ -62,6 +62,41 @@ def generate_text_stream_concat(
     return tokenizer.decode(all_output_token_ids)
 
 
+def generate_text_stream_concat_flex(
+    model,
+    tokenizer,
+    prompt,
+    device,
+    max_new_tokens,
+    verbose=False,
+    generate_func=None,
+    **generate_kwargs,
+):
+    if generate_func is None:
+        generate_func = generate_text_basic_stream_cache
+
+    input_token_ids_tensor = torch.tensor(
+        tokenizer.encode(prompt), device=device
+    ).unsqueeze(0)
+
+    all_output_token_ids = []
+    for token in generate_func(
+        model=model,
+        token_ids=input_token_ids_tensor,
+        max_new_tokens=max_new_tokens,
+        eos_token_id=tokenizer.eos_token_id,
+        **generate_kwargs,
+    ):
+        next_token_id = token.squeeze(0)
+        all_output_token_ids.append(next_token_id.item())
+
+        if verbose:
+            decoded_id = tokenizer.decode(next_token_id.tolist())
+            print(decoded_id, end="", flush=True)
+
+    return tokenizer.decode(all_output_token_ids)
+
+
 def generate_stats(output_token_ids, tokenizer, start_time, end_time):
 
     elapsed_time = end_time - start_time
