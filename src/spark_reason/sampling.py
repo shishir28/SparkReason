@@ -1,6 +1,7 @@
 """Temperature scaling and top-p (nucleus) sampling (book 4.4-4.5)."""
 
 import torch
+from reasoning_from_scratch.qwen3 import KVCache
 
 
 def scale_logits_by_temperature(logits: torch.Tensor, temperature: float):
@@ -11,22 +12,30 @@ def scale_logits_by_temperature(logits: torch.Tensor, temperature: float):
 
 
 def top_p_filter(probas: torch.Tensor, top_p: float | None) -> torch.Tensor:
-    """Keep the smallest set of top tokens whose mass reaches top_p (book 4.5.1).
+    # for example  probas = [0.10,0.40,0.05 0.30, 0.15]
+    if top_p is None or top_p >= 1:
+        return probas
 
-    Args:
-        probas: (batch, vocab) probabilities, rows summing to 1.
-        top_p: cumulative-probability cutoff; None or >= 1.0 disables the filter.
+    # sorted_probas = [0.40, 0.30, 0.15, 0.10, 0.05]
+    # sorted_idx  [1,3, 4 ,0,2]
+    sorted_probas, sorted_idx = torch.sort(probas, dim=1, descending=True)
+    # cumprobas = [0.40, 0.70, 0.85, 0.95, 1.00]
+    cumprobas = torch.cumsum(sorted_probas, dim=1)
+    # prefix = [0.00, 0.40, 0.70, 0.85, 0.95]
+    prefix = cumprobas - sorted_probas
+    # Keep = [True, True, True, False, False]
+    keep = prefix < top_p
+    keep[:, 0] = True
+    # keep_sorted  [0.40, 0.30, 0.15, 0.00, 0.00]
+    # for true value  in keep , get value from sorted_probas else , 0
+    keep_sorted = torch.where(keep, sorted_probas, torch.zeros_like(sorted_probas))
 
-    Returns:
-        Same shape as probas, tokens outside the nucleus zeroed, rows renormalised.
-    """
-    # TODO: return probas unchanged if top_p is None or >= 1.0
-    # TODO: sort descending (torch.sort, dim=1) and take cumsum
-    # TODO: keep a token if the mass *before* it (cumsum - p) < top_p;
-    #       always keep the top token (keep[:, 0] = True)
-    # TODO: zero the rest, scatter back to original order, renormalise
-    #       (clamp_min the denominator to avoid divide-by-zero)
-    raise NotImplementedError
+    # For each value in kept_sorted, put it at the position specified by sorted_idx
+    # filtered = [0.00, 0.40, 0.00, 0.30, 0.15]
+    filtered = torch.zeros_like(probas).scatter(1, sorted_idx, keep_sorted)
+    # denom = [[0.85]]
+    denom = torch.sum(filtered, dim=1, keepdim=True).clamp_min(1e-12)
+    return filtered / denom
 
 
 @torch.inference_mode()
@@ -38,19 +47,24 @@ def generate_text_top_p_stream_cache(
     temperature=0.0,
     top_p=None,
 ):
-    """KV-cached streaming generation with temperature + top-p (book 4.4.4, 4.5.2).
+    model.eval()
+    cache = KVCache(n_layers=model.cfg["n_layers"])
+    model.reset_kv_cache()
 
-    temperature None/0 -> greedy argmax (matches generate_text_basic_stream_cache).
-    top_p=None -> plain temperature sampling, so this also covers the book's
-    generate_text_temp_stream_cache.
+    out = model(token_ids, cache=cache)[:, -1]
+    for _ in range(max_new_tokens):
+        if temperature is None or temperature == 0:
+            next_token_id = torch.argmax(out, dim=-1, keepdim=True)
+        else:
+            logits = scale_logits_by_temperature(out, temperature=temperature)
+            probas = torch.softmax(logits, dim=-1)
+            probas = top_p_filter(probas, top_p)
+            next_token_id = torch.multinomial(probas, num_samples=1)
 
-    Yields:
-        (1, 1) tensor with the next token id, on token_ids.device.
-    """
-    # TODO: same KVCache setup / prefill as generate_text_basic_stream_cache
-    # TODO: per step: greedy if temperature is None or 0, else
-    #       scale_logits_by_temperature -> softmax -> top_p_filter -> multinomial
-    # TODO: decide where to sample: book does multinomial on .cpu() for
-    #       reproducible seeds; on-GPU is faster but seeded outputs differ
-    # TODO: stop on eos_token_id, yield token, feed it back with cache
-    raise NotImplementedError
+        if eos_token_id is not None and next_token_id.item() == eos_token_id:
+            break
+
+        yield next_token_id
+
+        # Get the score of the last token in the sequence
+        out = model(next_token_id, cache=cache)[:, -1]

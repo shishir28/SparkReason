@@ -4,6 +4,7 @@ from spark_reason.generation import (
     generate_text_stream_concat_flex,
 )
 from spark_reason.model import load_model_and_tokenizer
+from spark_reason.sampling import generate_text_top_p_stream_cache
 
 RAW_PROMPT = "Half the value of $3x-9$ is $x+37$. What is the value of $x$?"
 PROMPT = render_prompt(RAW_PROMPT)  # book 4.2; expected answer: 83
@@ -19,7 +20,14 @@ def main():
 
     for name, prompt in [("plain", PROMPT), ("cot", PROMPT_COT)]:
         response = generate_text_stream_concat_flex(
-            model, tokenizer, prompt, device, MAX_NEW_TOKENS
+            model=model,
+            tokenizer=tokenizer,
+            prompt=prompt,
+            device=device,
+            max_new_tokens=MAX_NEW_TOKENS,
+            generate_func=generate_text_top_p_stream_cache,
+            temperature=0.8,
+            top_p=0.9,
         )
         # print(response)
         final_answer = extract_final_answer(response)
