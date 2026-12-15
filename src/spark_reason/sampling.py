@@ -4,16 +4,10 @@ import torch
 
 
 def scale_logits_by_temperature(logits: torch.Tensor, temperature: float):
-    """Divide logits by temperature (book 4.4.2).
+    if temperature <= 0:
+        raise ValueError("Temperature must be positive")
 
-    temperature < 1 sharpens the distribution, > 1 flattens it.
-
-    Raises:
-        ValueError: if temperature <= 0 (0 means greedy; handle it in the caller).
-    """
-    # TODO: validate temperature > 0
-    # TODO: return logits / temperature
-    raise NotImplementedError
+    return logits / temperature
 
 
 def top_p_filter(probas: torch.Tensor, top_p: float | None) -> torch.Tensor:

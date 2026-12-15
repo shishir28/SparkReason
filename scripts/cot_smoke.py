@@ -21,6 +21,7 @@ def main():
         response = generate_text_stream_concat_flex(
             model, tokenizer, prompt, device, MAX_NEW_TOKENS
         )
+        # print(response)
         final_answer = extract_final_answer(response)
         text_length = len(tokenizer.encode(response))
         print(f"{name}: {final_answer!r} ({text_length} tokens)")
