@@ -1,4 +1,10 @@
-"""Self-consistency: sample several answers, majority-vote the final one (book 4.6)."""
+from collections import Counter
+
+import torch
+
+from spark_reason.evaluation import extract_final_answer
+from spark_reason.generation import generate_text_stream_concat_flex
+from spark_reason.sampling import generate_text_top_p_stream_cache
 
 
 def self_consistency_vote(
@@ -14,26 +20,53 @@ def self_consistency_vote(
     show_long_answer=False,
     seed=None,
 ) -> dict:
-    """Generate num_samples answers and return the most frequent final answer.
+    full_answers, short_answers = [], []
 
-    Args:
-        seed: if set, sample i uses torch.manual_seed(seed + i + 1) for repeatability.
-        show_progress: print each sample's extracted answer.
-        show_long_answer: stream each full generation (verbose).
+    for i in range(num_samples):
+        if seed is not None:
+            torch.manual_seed(seed + i + 1)
+        answer = generate_text_stream_concat_flex(
+            model=model,
+            tokenizer=tokenizer,
+            prompt=prompt,
+            device=device,
+            max_new_tokens=max_new_tokens,
+            verbose=show_long_answer,
+            generate_func=generate_text_top_p_stream_cache,
+            temperature=temperature,
+            top_p=top_p,
+        )
+        short = extract_final_answer(answer, fallback="number_then_full")
+        full_answers.append(answer)
+        short_answers.append(short)
 
-    Returns:
-        dict with keys:
-            full_answers: list[str], raw generations
-            short_answers: list[str], extract_final_answer of each
-            counts: dict[str, int], votes per short answer
-            groups: dict[str, list[int]], sample indices per short answer
-            majority_winners: list[str], all answers tied at the top count
-            final_answer: str | None, the winner, or None on a tie / no samples
-    """
-    # TODO: loop num_samples: optional seed, then generate_text_stream_concat_flex
-    #       with generate_func=generate_text_top_p_stream_cache, temperature, top_p
-    # TODO: extract_final_answer(answer, fallback="number_then_full") per sample
-    # TODO: collections.Counter over short answers; build groups
-    # TODO: majority_winners = answers tied for most_common count;
-    #       final_answer only if exactly one winner
-    raise NotImplementedError
+        if show_progress:
+            print(f"[Sample {i + 1}/{num_samples}] → {short!r}")
+
+    #  short_answers = ["42", "42","40","42","41","40","42"]
+    # counts = {"42": 4,"40": 2,"41": 1}
+
+    counts = Counter(short_answers)
+    # groups = {"42": [],"40": [],"41": []}
+    groups = {s: [] for s in counts}
+    for idx, s in enumerate(short_answers):
+        groups[s].append(idx)
+
+    # mc = [("42", 4),("40", 2),("41", 1)]
+    mc = counts.most_common()
+
+    if not mc:
+        majority_winners, final_answer = [], None
+    else:
+        top_freq = mc[0][1]
+        majority_winners = [s for s, f in mc if f == top_freq]
+        final_answer = mc[0][0] if len(majority_winners) == 1 else None
+
+    return {
+        "full_answers": full_answers,
+        "short_answers": short_answers,
+        "counts": dict(counts),
+        "groups": groups,
+        "majority_winners": majority_winners,
+        "final_answer": final_answer,
+    }
