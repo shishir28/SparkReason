@@ -4,8 +4,9 @@ import math
 
 from spark_reason.evaluation import extract_final_answer
 
+
 # it is called heuristic because it is hand crafted rule of thumb, not a proof of correctness.
-# 
+#
 def heuristic_score(
     answer: str,
     prompt: str | None = None,
@@ -16,8 +17,9 @@ def heuristic_score(
 ) -> float:
     score = 0
     #strictest-to-loosest
-    # boxed_bonus=2.0 is intentionally larger than extract_bonus=1.0 
-    # so that a cleanly boxed final answer is preferred over one where we can only extract a number.
+    # boxed_bonus=2.0 is intentionally larger than extract_bonus=1.0
+    # so that a cleanly boxed final answer is preferred
+    # over one where we can only extract a number.
     extracted_answer = extract_final_answer(answer, fallback="none")
     if extracted_answer:
         score += boxed_bonus
