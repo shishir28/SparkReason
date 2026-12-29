@@ -24,7 +24,7 @@ def top_p_filter(probas: torch.Tensor, top_p: float | None) -> torch.Tensor:
     # prefix = [0.00, 0.40, 0.70, 0.85, 0.95]
     prefix = cumprobas - sorted_probas
     # Keep = [True, True, True, False, False]
-    keep = prefix < top_p
+    keep = prefix < top_p # top_p most likely 0.8.
     keep[:, 0] = True
     # keep_sorted  [0.40, 0.30, 0.15, 0.00, 0.00]
     # for true value  in keep , get value from sorted_probas else , 0
@@ -32,6 +32,7 @@ def top_p_filter(probas: torch.Tensor, top_p: float | None) -> torch.Tensor:
 
     # For each value in kept_sorted, put it at the position specified by sorted_idx
     # filtered = [0.00, 0.40, 0.00, 0.30, 0.15]
+    # put surviving element at original index position
     filtered = torch.zeros_like(probas).scatter(1, sorted_idx, keep_sorted)
     # denom = [[0.85]]
     denom = torch.sum(filtered, dim=1, keepdim=True).clamp_min(1e-12)

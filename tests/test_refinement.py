@@ -1,4 +1,3 @@
-import pytest
 
 import spark_reason.refinement as refinement
 from spark_reason.refinement import (

@@ -37,7 +37,6 @@ def generate_text_basic_stream_cache(
         # Get the score of the last token in the sequence
         out = model(next_token_id, cache=cache)[:, -1]
 
-
 def generate_text_stream_concat(
     model, tokenizer, prompt, device, max_new_tokens, verbose=False
 ):
