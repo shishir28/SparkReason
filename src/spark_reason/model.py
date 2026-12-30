@@ -44,3 +44,19 @@ def load_model_and_tokenizer(
         model = torch.compile(model)
 
     return model, tokenizer
+
+
+def load_reasoning_tokenizer(
+    model_dir: Path = MODEL_DIR,
+) -> Qwen3Tokenizer:
+    download_qwen3_small(kind="reasoning", tokenizer_only=True, out_dir=model_dir)
+    tokenizer_path = model_dir / "tokenizer-reasoning.json"
+    tokenizer = Qwen3Tokenizer(
+        tokenizer_file_path=tokenizer_path,
+        apply_chat_template=True,
+        add_generation_prompt=True,
+        add_thinking=True,
+    )
+
+    return tokenizer
+

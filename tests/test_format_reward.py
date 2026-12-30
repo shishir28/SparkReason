@@ -10,7 +10,6 @@ from spark_reason.format_reward import (
     reward_format,
 )
 
-
 # --- render_prompt_with_think_tokens ---
 
 

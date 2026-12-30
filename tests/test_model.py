@@ -3,7 +3,11 @@ import torch
 from reasoning_from_scratch.qwen3 import QWEN_CONFIG_06_B
 
 import spark_reason.model as model_mod
-from spark_reason.model import MODEL_DIR, load_model_and_tokenizer
+from spark_reason.model import (
+    MODEL_DIR,
+    load_model_and_tokenizer,
+    load_reasoning_tokenizer,
+)
 
 CPU = torch.device("cpu")
 
@@ -71,6 +75,20 @@ def test_base_uses_plain_tokenizer(fakes):
 def test_reasoning_uses_chat_template_with_thinking(fakes):
     _, _, tmp_path = fakes
     _, tokenizer = load_model_and_tokenizer("reasoning", CPU, model_dir=tmp_path)
+    assert tokenizer.kwargs == {
+        "tokenizer_file_path": tmp_path / "tokenizer-reasoning.json",
+        "apply_chat_template": True,
+        "add_generation_prompt": True,
+        "add_thinking": True,
+    }
+
+
+def test_load_reasoning_tokenizer_downloads_tokenizer_only(fakes):
+    downloads, _, tmp_path = fakes
+    tokenizer = load_reasoning_tokenizer(model_dir=tmp_path)
+    assert downloads == [
+        {"kind": "reasoning", "tokenizer_only": True, "out_dir": tmp_path}
+    ]
     assert tokenizer.kwargs == {
         "tokenizer_file_path": tmp_path / "tokenizer-reasoning.json",
         "apply_chat_template": True,

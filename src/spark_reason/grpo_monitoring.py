@@ -106,12 +106,12 @@ def sequence_logprob_and_entropy(
 
     targets = token_ids[1:]
     selected = logprobs[:-1].gather(1, targets.unsqueeze(-1)).squeeze(-1)
-    
+
     logp_all_steps = torch.sum(selected[prompt_len - 1 :])
-    
-    # keeps only the model's full vocabulary 
+
+    # keeps only the model's full vocabulary
     # distributions for the answer steps (ignoring the prompt).
-    
+
     all_answer_logprobs = logprobs[:-1][prompt_len - 1 :]
     if all_answer_logprobs.numel() == 0:
         entropy_all_steps = logp_all_steps.new_tensor(0.0)
