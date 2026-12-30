@@ -15,6 +15,7 @@ import torch
 
 from spark_reason.device import get_device
 from spark_reason.grpo import train_rlvr_grpo
+from spark_reason.grpo_monitoring import plot_grpo_metrics
 from spark_reason.math_train import load_math_train
 from spark_reason.model import load_model_and_tokenizer
 
@@ -48,13 +49,15 @@ def main():
     timestamp = time.strftime("%Y%m%d_%H%M%S")
     checkpoint_dir = OUTPUTS_DIR / "checkpoints" / f"rlvr_grpo_{timestamp}"
     csv_log_path = OUTPUTS_DIR / f"rlvr_grpo_metrics_{timestamp}.csv"
+    plot_path = OUTPUTS_DIR / f"rlvr_grpo_metrics_{timestamp}.png"
 
     print(
         f"Starting GRPO: steps={steps}, num_rollouts={num_rollouts}, "
         f"max_new_tokens={MAX_NEW_TOKENS}, temp={TEMPERATURE}, top_p={TOP_P}, lr={LR}"
     )
     print(f"Checkpoints: {checkpoint_dir}")
-    print(f"CSV metrics: {csv_log_path}\n")
+    print(f"CSV metrics: {csv_log_path}")
+    print(f"Metrics plot: {plot_path}\n")
 
     start_time = time.perf_counter()
     train_rlvr_grpo(
@@ -78,6 +81,15 @@ def main():
         f"\nTotal time: {int(mins)}m {secs:.1f}s "
         f"({elapsed:.1f}s total, {elapsed / steps:.2f}s/step)"
     )
+
+    if csv_log_path.exists():
+        plot_grpo_metrics(
+            csv_path=csv_log_path,
+            columns=["loss", "reward_avg", "avg_response_len", "eval_acc"],
+            save_as=plot_path,
+            show=False,
+        )
+        print(f"Saved metrics plot to {plot_path}")
 
 
 if __name__ == "__main__":
